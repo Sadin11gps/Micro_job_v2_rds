@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Income App</title>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<style>
+body {
+    font-family: Arial;
+    background: #f5f5f5;
+    margin: 0;
+}
+.container {
+    padding: 15px;
+}
+.card {
+    background: #fff;
+    padding: 15px;
+    border-radius: 10px;
+    margin-bottom: 20px;
+}
+.button {
+    width: 100%;
+    background: #2ea4fe;
+    padding: 12px;
+    color: white;
+    border-radius: 7px;
+    margin-top: 10px;
+    text-align: center;
+}
+.loading {
+    text-align: center;
+    padding: 20px;
+    font-size: 20px;
+}
+</style>
+</head>
+
+<body>
+<div class="loading" id="loading">Loading...</div>
+
+<div class="container" id="app" style="display:none;">
+
+    <div class="card">
+        <h2 id="fullName"></h2>
+        <img id="photo" width="80" style="border-radius:50%;"/>
+        <p>ID: <span id="userId"></span></p>
+        <p>Referral Count: <span id="refCount"></span></p>
+        <div class="button" id="verifyBtn">Verify Account</div>
+    </div>
+
+    <div class="card">
+        <h3>Your Referral Link:</h3>
+        <div id="refLink" style="word-break:break-all;"></div>
+    </div>
+
+    <div class="card">
+        <h3>Micro Jobs</h3>
+        <p>Coming Soon...</p>
+    </div>
+
+</div>
+
+<script>
+const tg = window.Telegram.WebApp;
+tg.ready();
+
+const user = tg.initDataUnsafe?.user;
+
+if(!user){
+    document.getElementById("loading").innerHTML = "Unable to load user...";
+    throw new Error("Telegram user not found");
+}
+
+const uid = user.id;
+const fullName = (user.first_name + " " + (user.last_name || "")).trim();
+const photoUrl = user.photo_url || "";
+
+// ---------------------------
+// LOCAL DATABASE SYSTEM
+// ---------------------------
+let users = JSON.parse(localStorage.getItem("users") || "{}");
+let refCounts = JSON.parse(localStorage.getItem("refCounts") || "{}");
+
+// User not registered before? Create
+if(!users[uid]){
+    users[uid] = {
+        name: fullName,
+        photo: photoUrl,
+        referredBy: null,
+        verified: false
+    };
+}
+
+// Save DB
+localStorage.setItem("users", JSON.stringify(users));
+localStorage.setItem("refCounts", JSON.stringify(refCounts));
+
+
+// ---------------------------
+// REFERRAL SYSTEM (FROM BOT)
+// ---------------------------
+const startParam = tg.initDataUnsafe?.start_param;
+
+if(startParam && startParam.startsWith("ref_")){
+    const owner = startParam.replace("ref_", "");
+
+    if(owner != uid){ // cannot refer yourself
+        if(!users[uid].referredBy){  // only count once
+            users[uid].referredBy = owner;
+
+            if(!refCounts[owner]) refCounts[owner] = 0;
+            refCounts[owner]++;
+
+            localStorage.setItem("users", JSON.stringify(users));
+            localStorage.setItem("refCounts", JSON.stringify(refCounts));
+        }
+    }
+}
+
+// ---------------------------
+// UPDATE UI
+// ---------------------------
+document.getElementById("loading").style.display = "none";
+document.getElementById("app").style.display = "block";
+
+document.getElementById("fullName").innerText = fullName;
+document.getElementById("photo").src = photoUrl;
+document.getElementById("userId").innerText = uid;
+
+document.getElementById("refCount").innerText = refCounts[uid] || 0;
+
+const botName = tg.initDataUnsafe?.receiver || "YourBotHere";
+const link = "https://t.me/" + botName + "?start=ref_" + uid;
+document.getElementById("refLink").innerHTML = link;
+
+
+// ---------------------------
+// VERIFY BUTTON
+// ---------------------------
+document.getElementById("verifyBtn").onclick = () => {
+    users[uid].verified = true;
+    localStorage.setItem("users", JSON.stringify(users));
+    tg.showAlert("Account Verified Successfully! ✔");
+};
+
+</script>
+</body>
+</html>
